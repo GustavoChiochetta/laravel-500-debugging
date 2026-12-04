@@ -1,0 +1,43 @@
+services:
+  # Production mode on port 8000: APP_ENV/APP_DEBUG come from .env (production, debug off).
+  app:
+    image: composer:2   # PHP CLI + Composer, enough to run Laravel locally
+    working_dir: /app
+    volumes:
+      - ./:/app
+    ports:
+      - "8000:8000"
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
+      RATES_URL: http://rates:9000/   # inside Docker the fake API is the `rates` service (.env says localhost for non-Docker runs)
+    # Plain php -S (what `artisan serve` runs underneath), so the env vars above reach Laravel.
+    # Laravel's router script must run from public/.
+    command: sh -c "cd public && php -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+    depends_on:
+      - rates
+
+  # Development mode on port 8001: full error page with stack trace, and dd() output in the browser.
+  # Start it with: docker compose up -d dev
+  dev:
+    image: composer:2
+    profiles: ["dev"]   # not started by a plain `docker compose up`
+    working_dir: /app
+    volumes:
+      - ./:/app
+    ports:
+      - "8001:8001"
+    environment:
+      APP_ENV: local     # real env vars win over .env
+      APP_DEBUG: "true"
+      RATES_URL: http://rates:9000/
+    command: sh -c "cd public && php -S 0.0.0.0:8001 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"
+    depends_on:
+      - rates
+
+  rates:
+    image: php:8.4-cli-alpine
+    volumes:
+      - ./fake-rates-api:/srv
+    command: php -S 0.0.0.0:9000 /srv/index.php
+    environment:
+      FORCE: ${FORCE:-}
